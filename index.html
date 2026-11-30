@@ -111,7 +111,9 @@ label.f{display:block;font-size:12px;font-weight:800;color:var(--mut);margin:12p
 .pstats{display:flex;justify-content:space-between;margin:12px 0 8px;font-weight:800;font-size:13px}
 .pstats span b{display:block;font-size:17px;font-weight:900}
 .pstats .r{text-align:right}
-.insts{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:8px;margin-top:12px}
+.insts{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:12px}
+.inst small.am{display:flex;justify-content:center;align-items:baseline;gap:5px;flex-wrap:wrap;font-size:11px}
+.pays{margin-top:10px}.payrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #0000000d;font-weight:700}.payrow span{flex:1}.payrow button{border:0;background:none;font-size:16px;cursor:pointer}
 .inst{border-radius:14px;padding:8px 4px;text-align:center;background:#f5f1ff;color:var(--ink);position:relative;border:2px solid transparent;line-height:1.15}
 .inst b{display:block;font-size:12px;text-transform:capitalize}.inst small{display:block;font-size:10px;font-weight:700;color:var(--mut)}.inst .n{font-size:10px;font-weight:800;color:var(--mut)}
 .inst.paid{background:#dcf8ec;color:#0f7a52}.inst.paid small,.inst.paid .n{color:#3aa77b}
@@ -869,7 +871,10 @@ function daysIn(k){var p=k.split('-');return new Date(+p[0],+p[1],0).getDate()}
 function instAmt(p,i){var base=Math.floor(p.total/p.n),rem=p.total-base*p.n;return base+(i===1?rem:0)}
 function instMonth(p,i){return addMonths(p.first,i-1)}
 function instDate(p,i){var m=instMonth(p,i);return m+'-'+pad2(Math.min(p.day||10,daysIn(m)))}
+function flexPays(p){var m=p.pays||{};return Object.keys(m).map(function(k){return {id:k,a:m[k].a||0,d:m[k].d||''}}).sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:0})}
 function planStats(p){
+  if(p.flex){var fp=flexPays(p),sum=fp.reduce(function(t,x){return t+x.a},0),rest=Math.max(0,p.total-sum);
+    return {paidN:fp.length,paidAmt:Math.min(sum,p.total),restAmt:rest,late:0,next:0,list:[],pays:fp,done:p.total>0&&rest===0}}
   var paid=p.paid||{},today=todayISO(),st={paidN:0,paidAmt:0,restAmt:0,late:0,next:0,list:[]};
   for(var i=1;i<=p.n;i++){
     var a=instAmt(p,i),d=instDate(p,i),k=paid[i]?'paid':(d<today?'late':'future');
@@ -893,6 +898,7 @@ function plansMini(){
   return '<div class="card" data-tab="debts" style="cursor:pointer"><h3>💳 Parcelados em aberto</h3>'+['m','p'].map(function(w){return rest[w]?'<div class="minisum">'+av(w,'sm','neutral')+'<span>'+NAMES[w]+' ainda deve</span><span class="v">'+brl(rest[w])+'</span></div>':''}).join('')+'</div>';
 }
 function planCard(p){
+  if(p.flex)return flexCard(p);
   var st=planStats(p),mo=planMoods(p,st),debtor=other(p.payer),pct=p.total?Math.round(st.paidAmt/p.total*100):0;
   var nx=st.next?st.list[st.next-1]:null;
   var cardX=p.cardId?S.cards.find(function(x){return x.id===p.cardId}):null;
@@ -904,7 +910,7 @@ function planCard(p){
   var chips=(shownL.length?'<div class="insts">':'')+shownL.map(function(x){
     var cls=x.k==='paid'?'paid':x.k==='late'?'late':(x.i===st.next?'next':'');
     var lab=shortMonth(instMonth(p,x.i))+(instMonth(p,x.i).slice(2,4)!==S.month.slice(2,4)?'/'+instMonth(p,x.i).slice(2,4):'');
-    return '<button class="inst '+cls+'" data-inst="'+esc(p.id)+':'+x.i+'"><span class="n">'+x.i+'/'+p.n+'</span><b>'+esc(lab)+'</b><small>'+brl(x.a)+'</small>'+(x.k==='paid'?'<span class="ck">✓</span>':'')+'</button>'}).join('')+(shownL.length?'</div>':'');
+    return '<button class="inst '+cls+'" data-inst="'+esc(p.id)+':'+x.i+'"><b>'+esc(lab)+'</b><small class="am">'+brl(x.a)+'<span class="n">'+x.i+'/'+p.n+'</span></small>'+(x.k==='paid'?'<span class="ck">✓</span>':'')+'</button>'}).join('')+(shownL.length?'</div>':'');
   var summ=(!exp&&st.paidN&&!st.done)?'<div class="chip ok" style="margin-top:10px">✓ '+st.paidN+' parcela'+(st.paidN>1?'s':'')+' paga'+(st.paidN>1?'s':'')+'</div>':'';
   var tg=(p.n>3||st.done)?'<div style="text-align:center;margin-top:10px"><button class="link" data-ptoggle="'+esc(p.id)+'">'+(exp?'Recolher ⌃':(st.done?'Ver as parcelas ⌄':'Ver todas as '+p.n+' parcelas ⌄'))+'</button></div>':'';
   return '<div class="plancard">'+head+faces+stats+summ+chips+tg+'</div>';
@@ -918,24 +924,29 @@ function viewPlans(){
   return sum+body+(done.length?'<div class="sec">🎉 Quitados</div>'+done.map(planCard).join(''):'');
 }
 function planSheet(p){
-  var isNew=!p;var sel=p?p.payer:(S.me||'p');var cid=p?(p.cardId||null):null;
-  var o=openSheet('<h2>'+(isNew?'Novo parcelado':'Editar parcelado')+'</h2><div style="color:var(--mut);font-weight:700;font-size:13px">Compra que um passou no cartão e o outro vai pagando.</div>'+
+  var isNew=!p;var sel=p?p.payer:(S.me||'p');var cid=p?(p.cardId||null):null;var flex=p?!!p.flex:false;
+  var o=openSheet('<h2>'+(isNew?'Novo parcelado':'Editar parcelado')+'</h2><div style="color:var(--mut);font-weight:700;font-size:13px">Compra no cartão ou empréstimo que o outro vai pagando.</div>'+(isNew?'<div class="pills" id="pmode" style="margin-top:10px"></div>':'')+
   '<div class="two"><div><label class="f">Emoji</label><input class="in" id="pem" maxlength="4" value="'+esc(p?p.emoji:'👓')+'"></div><div><label class="f">Item</label><input class="in" id="pit" placeholder="Óculos, celular…" value="'+esc(p?p.item:'')+'"></div></div>'+
   '<div class="pills" style="margin-top:8px">'+['👓','📱','💻','🛋️','👟','🎁','🧳'].map(function(e){return '<button type="button" class="pill" data-pemo="'+e+'">'+e+'</button>'}).join('')+'</div>'+
-  '<div class="two"><div><label class="f">Valor total</label><input class="in" id="ptot" inputmode="decimal" placeholder="0,00" value="'+(p?(p.total/100).toFixed(2).replace('.',','):'')+'"></div><div><label class="f">Nº de parcelas</label><input class="in" id="pn" inputmode="numeric" value="'+(p?p.n:12)+'"></div></div>'+
-  '<label class="f">Quem passou no cartão?</label><div id="pwho"></div><label class="f">Qual cartão?</label><div class="pills" id="pcards"></div>'+
-  '<div class="two"><div><label class="f">1ª parcela em</label><input class="in" type="month" id="pfirst" value="'+esc(p?p.first:S.month)+'"></div><div><label class="f">Vencimento da fatura (dia)</label><input class="in" id="pday" inputmode="numeric" value="'+(p?p.day:10)+'"></div></div>'+
-  (isNew?'<label class="f">Parcelas que já foram pagas</label><input class="in" id="ppaid" inputmode="numeric" value="0">':'')+
+  '<div class="two"><div><label class="f">Valor total</label><input class="in" id="ptot" inputmode="decimal" placeholder="0,00" value="'+(p?(p.total/100).toFixed(2).replace('.',','):'')+'"></div><div id="pnbox"><label class="f">Nº de parcelas</label><input class="in" id="pn" inputmode="numeric" value="'+(p&&p.n?p.n:12)+'"></div></div>'+
+  '<label class="f" id="plwho">Quem passou no cartão?</label><div id="pwho"></div><div id="pcbox"><label class="f">Qual cartão?</label><div class="pills" id="pcards"></div></div>'+
+  '<div class="two" id="pdbox"><div><label class="f">1ª parcela em</label><input class="in" type="month" id="pfirst" value="'+esc(p?p.first:S.month)+'"></div><div><label class="f">Vencimento da fatura (dia)</label><input class="in" id="pday" inputmode="numeric" value="'+(p?p.day:10)+'"></div></div>'+
+  (isNew?'<div id="ppbox"><label class="f">Parcelas que já foram pagas</label><input class="in" id="ppaid" inputmode="numeric" value="0"></div><div id="pfbox"><label class="f">Quanto já foi pago? (opcional)</label><input class="in" id="pfpaid" inputmode="decimal" placeholder="0,00"></div>':'')+
   '<div class="preview" id="pprev"></div><div class="sheetbtns">'+(isNew?'':'<button class="btn danger" data-pdel="'+esc(p.id)+'">Apagar</button>')+'<button class="btn ghost" data-close>Cancelar</button><button class="btn m" id="psave">Salvar</button></div>');
+  function show(id,on){var e=o.querySelector('#'+id);if(e)e.style.display=on?'':'none'}
   function paint(){
+    var pm=o.querySelector('#pmode');if(pm)pm.innerHTML='<button type="button" class="pill'+(!flex?' on':'')+'" data-pmode="inst">📅 Parcelado</button><button type="button" class="pill'+(flex?' on':'')+'" data-pmode="flex">🤝 Sem data fixa</button>';
+    show('pnbox',!flex);show('pcbox',!flex);show('pdbox',!flex);show('ppbox',!flex);show('pfbox',flex);
+    o.querySelector('#plwho').textContent=flex?'Quem emprestou (e recebe)?':'Quem passou no cartão?';
     o.querySelector('#pwho').innerHTML=whoButtons(sel);
     o.querySelector('#pcards').innerHTML=S.cards.length?(S.cards.map(function(c){return '<button type="button" class="pill'+(cid===c.id?' on':'')+'" data-pcard="'+esc(c.id)+'">💳 '+esc(c.name)+' · dia '+esc(c.day)+'</button>'}).join('')+'<button type="button" class="pill'+(!cid?' on':'')+'" data-pcard="">Outro</button>'):'<span style="font-size:12px;font-weight:700;color:var(--mut)">Cadastre os cartões em Mais → Cartões pra escolher aqui.</span>';
     var t=parseMoney(o.querySelector('#ptot').value),n=Math.max(1,parseInt(o.querySelector('#pn').value,10)||1);
-    o.querySelector('#pprev').textContent=t?n+'x de '+brl(Math.floor(t/n))+' · '+NAMES[other(sel)]+' paga '+NAMES[sel]:'Preencha o valor pra ver as parcelas';
+    o.querySelector('#pprev').textContent=t?(flex?brl(t)+' · '+NAMES[other(sel)]+' paga '+NAMES[sel]+' quando puder':n+'x de '+brl(Math.floor(t/n))+' · '+NAMES[other(sel)]+' paga '+NAMES[sel]):(flex?'Preencha o valor da dívida':'Preencha o valor pra ver as parcelas');
   }
   paint();
   o.addEventListener('input',paint);
   o.addEventListener('click',function(ev){
+    var pmb=ev.target.closest('[data-pmode]');if(pmb){flex=pmb.dataset.pmode==='flex';paint();return}
     var pc=ev.target.closest('[data-pcard]');
     if(pc){cid=pc.dataset.pcard||null;var cc=S.cards.find(function(x){return x.id===cid});if(cc){sel=cc.owner;o.querySelector('#pday').value=cc.day}paint();return}
     var b=ev.target.closest('#pwho [data-w]');if(b){sel=b.dataset.w;if(cid){var c2=S.cards.find(function(x){return x.id===cid});if(c2&&c2.owner!==sel)cid=null}paint();return}
@@ -945,9 +956,40 @@ function planSheet(p){
     var total=parseMoney(o.querySelector('#ptot').value),n=Math.max(1,Math.min(60,parseInt(o.querySelector('#pn').value,10)||1)),item=o.querySelector('#pit').value.trim();
     if(!total||!item){toast('Item e valor, por favor');return}
     var obj={item:item,emoji:o.querySelector('#pem').value||'🛍️',total:total,n:n,payer:sel,first:o.querySelector('#pfirst').value||S.month,day:Math.max(1,Math.min(31,parseInt(o.querySelector('#pday').value,10)||10)),paid:p?(p.paid||{}):{},cardId:cid,by:S.uid};
-    if(isNew){var k=Math.max(0,Math.min(n,parseInt(o.querySelector('#ppaid').value,10)||0));for(var i=1;i<=k;i++)obj.paid[i]=instDate(obj,i)}
-    save('plans',p?p.id:uid8(),obj);logAct((isNew?'criou':'editou')+' o parcelado '+item+' ('+n+'x de '+brl(Math.floor(total/n))+')');closeSheet();toast('Parcelado salvo 💳');
+    if(flex){obj.flex=true;obj.n=0;obj.cardId=null;obj.paid={};obj.pays=(p&&p.pays)?p.pays:{};if(isNew){var fpv=parseMoney((o.querySelector('#pfpaid')||{}).value);if(fpv>0)obj.pays[uid8()]={a:Math.min(fpv,total),d:todayISO()}}}
+    else if(isNew){var k=Math.max(0,Math.min(n,parseInt(o.querySelector('#ppaid').value,10)||0));for(var i=1;i<=k;i++)obj.paid[i]=instDate(obj,i)}
+    save('plans',p?p.id:uid8(),obj);logAct((isNew?'criou':'editou')+(flex?' a dívida sem data fixa '+item+' ('+brl(total)+')':' o parcelado '+item+' ('+n+'x de '+brl(Math.floor(total/n))+')'));closeSheet();toast('Parcelado salvo 💳');
   };
+}
+function flexCard(p){
+  var st=planStats(p),debtor=other(p.payer),pct=p.total?Math.round(st.paidAmt/p.total*100):0;
+  var mo=st.done?{d:'happy',c:'love'}:{d:st.paidN?'ok':'neutral',c:'ok'};
+  var head='<div class="top" data-pedit="'+esc(p.id)+'"><div class="em">'+esc(p.emoji||'🤝')+'</div><div class="nm"><b>'+esc(p.item)+'</b><small>'+esc(NAMES[p.payer]+' emprestou · sem data fixa, paga quando der')+'</small></div><div style="font-weight:900;text-align:right">'+brl(p.total)+'</div></div>';
+  var faces='<div class="faces"><div class="who1">'+av(debtor,'ring-'+debtor,mo.d)+'<br>'+NAMES[debtor]+' paga</div><div class="arrow">'+(st.done?'quitado 🎉':pct+'% pago')+'<i></i></div><div class="who1">'+av(p.payer,'ring-'+p.payer,mo.c)+'<br>'+NAMES[p.payer]+' recebe</div></div>';
+  var stats='<div class="bar"><i style="width:'+Math.max(2,pct)+'%"></i></div><div class="pstats"><span>pago<b style="color:var(--ok)">'+brl(st.paidAmt)+'</b></span><span class="r">falta<b>'+brl(st.restAmt)+'</b></span></div>';
+  var last=st.pays.length?'<div class="chip ok" style="margin-top:6px">✓ '+st.pays.length+' pagamento'+(st.pays.length>1?'s':'')+' · último '+esc(dateBR(st.pays[st.pays.length-1].d)||'')+'</div>':'';
+  var btn='<div class="actions" style="margin-top:10px"><button class="btn m sm" style="flex:1" data-fpay="'+esc(p.id)+'">'+(st.done?'Ver pagamentos':'＋ Registrar pagamento')+'</button></div>';
+  return '<div class="plancard">'+head+faces+stats+last+btn+'</div>';
+}
+function flexSheet(pid){
+  var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
+  var st=planStats(p),debtor=other(p.payer);
+  var rows=st.pays.length?st.pays.slice().reverse().map(function(x){return '<div class="payrow"><span>'+esc(dateBR(x.d)||x.d)+'</span><b>'+brl(x.a)+'</b><button data-fpdel="'+esc(pid)+':'+esc(x.id)+'" title="Desfazer">🗑️</button></div>'}).join(''):'<div style="color:var(--mut);font-weight:700;margin-top:8px">Nenhum pagamento ainda.</div>';
+  var form=st.done?'<div class="preview">🎉 Dívida quitada!</div>':'<label class="f">Quanto '+esc(NAMES[debtor])+' pagou agora?</label><input class="in" id="fpv" inputmode="decimal" placeholder="0,00"><div class="pills" style="margin-top:8px"><button type="button" class="pill" data-fpfill="'+(st.restAmt/100).toFixed(2).replace('.',',')+'">Quitar o restante ('+brl(st.restAmt)+')</button></div><label class="f">Data</label><input class="in" type="date" id="fpd" value="'+todayISO()+'">';
+  openSheet('<h2>'+esc(p.emoji||'🤝')+' '+esc(p.item)+'</h2><div style="font-weight:700;color:var(--mut)">Total '+brl(p.total)+' · pago <b style="color:var(--ok)">'+brl(st.paidAmt)+'</b> · falta <b style="color:var(--ink)">'+brl(st.restAmt)+'</b></div>'+form+'<div class="pays"><label class="f">Pagamentos feitos</label>'+rows+'</div><div class="sheetbtns"><button class="btn ghost" data-close>Fechar</button>'+(st.done?'':'<button class="btn m" data-fpsave="'+esc(pid)+'">Registrar</button>')+'</div>');
+}
+function flexPay(pid,amt,date){
+  var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
+  if(!amt||amt<=0){toast('Coloca o valor pago');return}
+  var st=planStats(p);if(amt>st.restAmt)amt=st.restAmt;
+  var o=Object.assign({},p);o.pays=Object.assign({},p.pays||{});o.pays[uid8()]={a:amt,d:date||todayISO()};
+  delete o.id;save('plans',pid,o);logAct('registrou pagamento de '+brl(amt)+' da dívida '+p.item);closeSheet();
+  if(planStats(o).done){toast('Dívida quitada 🎉');cuteMoment('plan')}else toast('Pagamento registrado ✅');
+}
+function flexUnpay(pid,payId){
+  var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
+  var o=Object.assign({},p);o.pays=Object.assign({},p.pays||{});delete o.pays[payId];
+  delete o.id;save('plans',pid,o);logAct('desfez um pagamento da dívida '+p.item);closeSheet();toast('Pagamento desfeito');
 }
 function instSheet(pid,i){
   var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
@@ -1094,6 +1136,10 @@ document.addEventListener('click',function(ev){
   if((el=t.closest('[data-rdel]'))){var rid=el.dataset.rdel,rr=S.recs.find(function(x){return x.id===rid});confirmDel('Apagar o gasto fixo "'+(rr?rr.desc:'')+'"? Os lançamentos já feitos continuam.',function(){del('recurring',rid);logAct('apagou o fixo '+(rr?rr.desc:''))});return}
   if((el=t.closest('[data-gdel]'))){var gid2=el.dataset.gdel,gg=S.goals.find(function(x){return x.id===gid2});confirmDel('Apagar a meta "'+(gg?gg.name:'')+'" e tudo que já foi guardado nela?',function(){del('goals',gid2);logAct('apagou a meta '+(gg?gg.name:''))});return}
   if((el=t.closest('[data-edit]'))){var e=S.expenses.find(function(x){return x.id===el.dataset.edit});if(e){if(e.type==='settlement'){openSheet('<h2>Acerto de '+brl(e.amount)+'</h2><div style="font-weight:700;color:var(--mut)">'+NAMES[e.paidBy]+' pagou '+NAMES[other(e.paidBy)]+' em '+dateBR(e.date)+'</div><div class="sheetbtns"><button class="btn danger" data-del="'+esc(e.id)+'">Apagar acerto</button><button class="btn ghost" data-close>Fechar</button></div>')}else expenseSheet(e)}return}
+  if((el=t.closest('[data-fpay]'))){flexSheet(el.dataset.fpay);return}
+  if((el=t.closest('[data-fpfill]'))){var fi=document.getElementById('fpv');if(fi)fi.value=el.dataset.fpfill;return}
+  if((el=t.closest('[data-fpsave]'))){var fv=document.getElementById('fpv'),fd=document.getElementById('fpd');flexPay(el.dataset.fpsave,parseMoney(fv&&fv.value),fd&&fd.value);return}
+  if((el=t.closest('[data-fpdel]'))){var fq=el.dataset.fpdel.split(':');flexUnpay(fq[0],fq[1]);return}
   if((el=t.closest('[data-inst]'))){var q=el.dataset.inst.split(':');instSheet(q[0],+q[1]);return}
   if((el=t.closest('[data-pay]'))){var q2=el.dataset.pay.split(':');var dv=document.getElementById('idate');setPaid(q2[0],+q2[1],(dv&&dv.value)||todayISO());return}
   if((el=t.closest('[data-unpay]'))){var q3=el.dataset.unpay.split(':');setPaid(q3[0],+q3[1],null);return}
