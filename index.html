@@ -555,7 +555,7 @@ function summaryData(me){
   if(mine>0)add('recv','now',mine,'Contas divididas até agora',o);
   S.plans.forEach(function(p){
     planStats(p).list.forEach(function(x){
-      if(x.k==='paid')return;
+      if(x.k==='paid'||p.free)return;
       var key=x.k==='late'?'now':x.d.slice(0,7),label=p.item+' '+x.i+'/'+p.n+(p.cardId&&S.cards.some(function(c){return c.id===p.cardId})?' · '+S.cards.find(function(c){return c.id===p.cardId}).name:'');
       if(p.payer===me)add('recv',key,x.a,label,o,x.k==='late'?'atrasada':'');else add('pay',key,x.a,label,p.payer,x.k==='late'?'atrasada':'');
     });
@@ -905,14 +905,14 @@ function planCard(p){
   var st=planStats(p),mo=planMoods(p,st),debtor=other(p.payer),pct=p.total?Math.round(st.paidAmt/p.total*100):0;
   var nx=st.next?st.list[st.next-1]:null;
   var cardX=p.cardId?S.cards.find(function(x){return x.id===p.cardId}):null;
-  var sub=NAMES[p.payer]+' passou no '+(cardX?cardX.name:'cartão')+' · '+p.n+'x de '+brl(instAmt(p,2<=p.n?2:1))+' · vence dia '+(p.day||10);
+  var sub=NAMES[p.payer]+' passou no '+(cardX?cardX.name:'cartão')+' · '+p.n+'x de '+brl(instAmt(p,2<=p.n?2:1))+(p.free?' · datas livres':' · vence dia '+(p.day||10));
   var head='<div class="top" data-pedit="'+esc(p.id)+'"><div class="em">'+esc(p.emoji||'🛍️')+'</div><div class="nm"><b>'+esc(p.item)+'</b><small>'+esc(sub)+'</small></div><div style="font-weight:900;text-align:right">'+brl(p.total)+'</div></div>';
-  var faces='<div class="faces"><div class="who1">'+av(debtor,'ring-'+debtor,mo.d)+'<br>'+NAMES[debtor]+' paga</div><div class="arrow">'+(st.done?'quitado 🎉':pct+'% pago')+'<i></i>'+(nx?'próxima: '+dateBR(nx.d):'')+'</div><div class="who1">'+av(p.payer,'ring-'+p.payer,mo.c)+'<br>'+NAMES[p.payer]+' recebe</div></div>';
+  var faces='<div class="faces"><div class="who1">'+av(debtor,'ring-'+debtor,mo.d)+'<br>'+NAMES[debtor]+' paga</div><div class="arrow">'+(st.done?'quitado 🎉':pct+'% pago')+'<i></i>'+(nx&&!p.free?'próxima: '+dateBR(nx.d):'')+'</div><div class="who1">'+av(p.payer,'ring-'+p.payer,mo.c)+'<br>'+NAMES[p.payer]+' recebe</div></div>';
   var stats='<div class="bar"><i style="width:'+Math.max(2,pct)+'%"></i></div><div class="pstats"><span>pago<b style="color:var(--ok)">'+brl(st.paidAmt)+'</b></span><span class="r">falta<b'+(st.late?' style="color:var(--bad)"':'')+'>'+brl(st.restAmt)+'</b></span></div>'+(st.late?'<div class="chip" style="background:#ffe6e6;color:#c22;margin-bottom:4px">⚠️ '+st.late+' parcela'+(st.late>1?'s':'')+' atrasada'+(st.late>1?'s':'')+'</div>':'');
   var exp=!!S.openPlans[p.id];var shownL=exp?st.list:st.list.filter(function(x){return x.k!=='paid'}).slice(0,3);if(st.done&&!exp)shownL=[];
   var chips=(shownL.length?'<div class="insts">':'')+shownL.map(function(x){
     var cls=x.k==='paid'?'paid':x.k==='late'?'late':(x.i===st.next?'next':'');
-    var lab=shortMonth(instMonth(p,x.i))+(instMonth(p,x.i).slice(2,4)!==S.month.slice(2,4)?'/'+instMonth(p,x.i).slice(2,4):'');
+    var lab=p.free?'Livre':shortMonth(instMonth(p,x.i))+(instMonth(p,x.i).slice(2,4)!==S.month.slice(2,4)?'/'+instMonth(p,x.i).slice(2,4):'');
     return '<button class="inst '+cls+'" data-inst="'+esc(p.id)+':'+x.i+'"><b>'+esc(lab)+'</b><small class="am">'+brl(x.a)+'<span class="n">'+x.i+'/'+p.n+'</span></small>'+(x.k==='paid'?'<span class="ck">✓</span>':'')+'</button>'}).join('')+(shownL.length?'</div>':'');
   var summ=(!exp&&st.paidN&&!st.done)?'<div class="chip ok" style="margin-top:10px">✓ '+st.paidN+' parcela'+(st.paidN>1?'s':'')+' paga'+(st.paidN>1?'s':'')+'</div>':'';
   var tg=(p.n>3||st.done)?'<div style="text-align:center;margin-top:10px"><button class="link" data-ptoggle="'+esc(p.id)+'">'+(exp?'Recolher ⌃':(st.done?'Ver as parcelas ⌄':'Ver todas as '+p.n+' parcelas ⌄'))+'</button></div>':'';
@@ -927,7 +927,7 @@ function viewPlans(){
   return sum+body+(done.length?'<div class="sec">🎉 Quitados</div>'+done.map(planCard).join(''):'');
 }
 function planSheet(p){
-  var isNew=!p;var sel=p?p.payer:(S.me||'p');var cid=p?(p.cardId||null):null;var flex=p?!!p.flex:false;
+  var isNew=!p;var sel=p?p.payer:(S.me||'p');var cid=p?(p.cardId||null):null;var flex=p?!!p.flex:false;var free=p?!!p.free:false;
   var o=openSheet('<h2>'+(isNew?'Novo parcelado':'Editar parcelado')+'</h2><div style="color:var(--mut);font-weight:700;font-size:13px">Compra no cartão ou empréstimo que o outro vai pagando.</div>'+(isNew?'<div class="pills" id="pmode" style="margin-top:10px"></div>':'')+
   '<div class="two"><div><label class="f">Emoji</label><input class="in" id="pem" maxlength="4" value="'+esc(p?p.emoji:'👓')+'"></div><div><label class="f">Item</label><input class="in" id="pit" placeholder="Óculos, celular…" value="'+esc(p?p.item:'')+'"></div></div>'+
   '<div class="pills" style="margin-top:8px">'+['👓','📱','💻','🛋️','👟','🎁','🧳'].map(function(e){return '<button type="button" class="pill" data-pemo="'+e+'">'+e+'</button>'}).join('')+'</div>'+
@@ -938,18 +938,18 @@ function planSheet(p){
   '<div class="preview" id="pprev"></div><div class="sheetbtns">'+(isNew?'':'<button class="btn danger" data-pdel="'+esc(p.id)+'">Apagar</button>')+'<button class="btn ghost" data-close>Cancelar</button><button class="btn m" id="psave">Salvar</button></div>');
   function show(id,on){var e=o.querySelector('#'+id);if(e)e.style.display=on?'':'none'}
   function paint(){
-    var pm=o.querySelector('#pmode');if(pm)pm.innerHTML='<button type="button" class="pill'+(!flex?' on':'')+'" data-pmode="inst">📅 Parcelado</button><button type="button" class="pill'+(flex?' on':'')+'" data-pmode="flex">🤝 Sem data fixa</button>';
-    show('pnbox',!flex);show('pcbox',!flex);show('pdbox',!flex);show('ppbox',!flex);show('pfbox',flex);
+    var pm=o.querySelector('#pmode');if(pm)pm.innerHTML='<button type="button" class="pill'+(!flex&&!free?' on':'')+'" data-pmode="inst">📅 Parcelado</button><button type="button" class="pill'+(free&&!flex?' on':'')+'" data-pmode="free">🔀 Parcelas sem data</button><button type="button" class="pill'+(flex?' on':'')+'" data-pmode="flex">🤝 Dívida paga aos poucos</button>';
+    show('pnbox',!flex);show('pcbox',!flex&&!free);show('pdbox',!flex&&!free);show('ppbox',!flex);show('pfbox',flex);
     o.querySelector('#plwho').textContent=flex?'Quem emprestou (e recebe)?':'Quem passou no cartão?';
     o.querySelector('#pwho').innerHTML=whoButtons(sel);
     o.querySelector('#pcards').innerHTML=S.cards.length?(S.cards.map(function(c){return '<button type="button" class="pill'+(cid===c.id?' on':'')+'" data-pcard="'+esc(c.id)+'">💳 '+esc(c.name)+' · dia '+esc(c.day)+'</button>'}).join('')+'<button type="button" class="pill'+(!cid?' on':'')+'" data-pcard="">Outro</button>'):'<span style="font-size:12px;font-weight:700;color:var(--mut)">Cadastre os cartões em Mais → Cartões pra escolher aqui.</span>';
     var t=parseMoney(o.querySelector('#ptot').value),n=Math.max(1,parseInt(o.querySelector('#pn').value,10)||1);
-    o.querySelector('#pprev').textContent=t?(flex?brl(t)+' · '+NAMES[other(sel)]+' paga '+NAMES[sel]+' quando puder':n+'x de '+brl(Math.floor(t/n))+' · '+NAMES[other(sel)]+' paga '+NAMES[sel]):(flex?'Preencha o valor da dívida':'Preencha o valor pra ver as parcelas');
+    o.querySelector('#pprev').textContent=t?(flex?brl(t)+' · '+NAMES[other(sel)]+' paga '+NAMES[sel]+' quando puder':n+'x de '+brl(Math.floor(t/n))+' · '+NAMES[other(sel)]+' paga '+NAMES[sel]+(free?' quando puder':'')):(flex?'Preencha o valor da dívida':'Preencha o valor pra ver as parcelas');
   }
   paint();
   o.addEventListener('input',paint);
   o.addEventListener('click',function(ev){
-    var pmb=ev.target.closest('[data-pmode]');if(pmb){flex=pmb.dataset.pmode==='flex';paint();return}
+    var pmb=ev.target.closest('[data-pmode]');if(pmb){flex=pmb.dataset.pmode==='flex';free=pmb.dataset.pmode==='free';paint();return}
     var pc=ev.target.closest('[data-pcard]');
     if(pc){cid=pc.dataset.pcard||null;var cc=S.cards.find(function(x){return x.id===cid});if(cc){sel=cc.owner;o.querySelector('#pday').value=cc.day}paint();return}
     var b=ev.target.closest('#pwho [data-w]');if(b){sel=b.dataset.w;if(cid){var c2=S.cards.find(function(x){return x.id===cid});if(c2&&c2.owner!==sel)cid=null}paint();return}
@@ -959,6 +959,7 @@ function planSheet(p){
     var total=parseMoney(o.querySelector('#ptot').value),n=Math.max(1,Math.min(60,parseInt(o.querySelector('#pn').value,10)||1)),item=o.querySelector('#pit').value.trim();
     if(!total||!item){toast('Item e valor, por favor');return}
     var obj={item:item,emoji:o.querySelector('#pem').value||'🛍️',total:total,n:n,payer:sel,first:o.querySelector('#pfirst').value||S.month,day:Math.max(1,Math.min(31,parseInt(o.querySelector('#pday').value,10)||10)),paid:p?(p.paid||{}):{},cardId:cid,by:S.uid};
+    if(free&&!flex){obj.free=true;obj.first='2099-01';obj.day=10}
     if(flex){obj.flex=true;obj.n=0;obj.cardId=null;obj.paid={};obj.pays=(p&&p.pays)?p.pays:{};if(isNew){var fpv=parseMoney((o.querySelector('#pfpaid')||{}).value);if(fpv>0)obj.pays[uid8()]={a:Math.min(fpv,total),d:todayISO()}}}
     else if(isNew){var k=Math.max(0,Math.min(n,parseInt(o.querySelector('#ppaid').value,10)||0));for(var i=1;i<=k;i++)obj.paid[i]=instDate(obj,i)}
     save('plans',p?p.id:uid8(),obj);logAct((isNew?'criou':'editou')+(flex?' a dívida sem data fixa '+item+' ('+brl(total)+')':' o parcelado '+item+' ('+n+'x de '+brl(Math.floor(total/n))+')'));closeSheet();toast('Parcelado salvo 💳');
@@ -997,7 +998,7 @@ function flexUnpay(pid,payId){
 function instSheet(pid,i){
   var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
   var st=planStats(p),x=st.list[i-1],debtor=other(p.payer);
-  var head='<h2>'+esc(p.emoji||'')+' '+esc(p.item)+' — parcela '+i+'/'+p.n+'</h2><div style="font-weight:700;color:var(--mut)">'+esc(monthLabel(instMonth(p,i)))+' · vence '+dateBR(x.d)+' · <b style="color:var(--ink)">'+brl(x.a)+'</b></div>';
+  var head='<h2>'+esc(p.emoji||'')+' '+esc(p.item)+' — parcela '+i+'/'+p.n+'</h2><div style="font-weight:700;color:var(--mut)">'+(p.free?'data livre':esc(monthLabel(instMonth(p,i)))+' · vence '+dateBR(x.d))+' · <b style="color:var(--ink)">'+brl(x.a)+'</b></div>';
   if(x.k==='paid'){
     openSheet(head+'<div class="preview">✅ Paga em '+esc(dateBR(x.pd)||x.pd)+' ('+NAMES[debtor]+' → '+NAMES[p.payer]+')</div><div class="sheetbtns"><button class="btn ghost" data-close>Fechar</button><button class="btn danger" data-unpay="'+esc(pid)+':'+i+'">Desfazer pagamento</button></div>');
   }else{
@@ -1014,7 +1015,7 @@ function setPaid(pid,i,date){
 function remindMsg(pid,i){
   var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
   var x=planStats(p).list[i-1],d=other(p.payer);
-  copy('Oi, '+NAMES[d]+'! Passando pra lembrar da parcela '+i+'/'+p.n+' de '+p.item+' ('+brl(x.a)+'), que vence dia '+dateBR(x.d)+' 💕'+pixLine(p.payer));
+  copy('Oi, '+NAMES[d]+'! Passando pra lembrar da parcela '+i+'/'+p.n+' de '+p.item+' ('+brl(x.a)+')'+(p.free?'':', que vence dia '+dateBR(x.d))+' 💕'+pixLine(p.payer));
 }
 
 
