@@ -514,10 +514,18 @@ function listResults(){
   var emptyMsg=nod&&!searching?'Nenhum empréstimo ou gasto sem data para pagamento 🕓':searching?'Nada encontrado pra "'+esc(S.q)+'" 🔎':(all.length?'Nenhum lançamento com esse filtro.':'Nada lançado em '+esc(monthLabel(S.month))+'.<br>Toque no ＋ pra começar.');
   return sub+'<div class="card">'+(l.length?body:'<div class="empty"><span class="e">🧾</span>'+emptyMsg+'</div>')+'</div>';
 }
+function monthSummaryCard(){
+  var g={};S.expenses.forEach(function(e){if(e.type==='settlement'||!e.date)return;var k=e.date.slice(0,7),r=g[k]=g[k]||{t:0,m:0,p:0,n:0};r.t+=e.amount;r[e.paidBy]+=e.amount;r.n++});
+  var ks=Object.keys(g).sort();if(!ks.length)return '';
+  var max=Math.max.apply(null,ks.map(function(k){return g[k].t}))||1,open=S.msOpen!==false;
+  var tot=ks.reduce(function(t,k){return t+g[k].t},0);
+  var rows=open?ks.map(function(k){var r=g[k];return '<div data-mset="'+k+'" style="cursor:pointer;padding:8px;border-bottom:1px solid #0000000d;border-radius:10px'+(k===S.month?';background:#ff5d9e1a':'')+'"><div style="display:flex;justify-content:space-between;font-weight:800"><span>'+esc(monthLabel(k))+'</span><span>'+brl(r.t)+'</span></div><div style="height:8px;border-radius:6px;background:#8b5cf622;margin:6px 0;overflow:hidden;display:flex"><i style="width:'+(r.m/max*100)+'%;background:var(--m,#ff5d9e)"></i><i style="width:'+(r.p/max*100)+'%;background:var(--p,#3d7bff)"></i></div><div style="font-size:12px;font-weight:700;color:var(--mut)">'+esc(NAMES.m)+' pagou '+brl(r.m)+' · '+esc(NAMES.p)+' pagou '+brl(r.p)+' · '+r.n+' lançamento'+(r.n>1?'s':'')+'</div></div>'}).join(''):'';
+  return '<div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center"><span>📊 Mês a mês</span><button class="link" data-msg="1">'+(open?'Ocultar ⌃':'Mostrar ⌄')+'</button></h3><div style="font-size:13px;font-weight:700;color:var(--mut);margin-bottom:4px">Total em '+ks.length+' '+(ks.length>1?'meses':'mês')+': '+brl(tot)+'. Toque num mês pra ver os gastos.</div>'+rows+'</div>';
+}
 function viewList(){
   var seg='<div class="seg">'+[['all','Todos'],['m','Pago por '+NAMES.m],['p','Pago por '+NAMES.p],['nodate','🕓 Sem data para pagamento']].map(function(x){return '<button class="'+(S.lf===x[0]?'on':'')+'" data-lf="'+x[0]+'">'+esc(x[1])+'</button>'}).join('')+'<select class="selcat" id="lcat"><option value="all">Todas as categorias</option>'+CATS.map(function(c){return '<option value="'+c[0]+'"'+(S.lc===c[0]?' selected':'')+'>'+c[1]+' '+c[2]+'</option>'}).join('')+'</select></div>';
   var search='<div class="searchbox"><span>🔎</span><input id="lq" class="in" type="search" placeholder="Buscar gasto, categoria, valor…" value="'+esc(S.q)+'" autocomplete="off"></div>';
-  return monthNav()+search+seg+'<div id="lres">'+listResults()+'</div>';
+  return monthNav()+monthSummaryCard()+search+seg+'<div id="lres">'+listResults()+'</div>';
 }
 function cardGroups(){
   var g={},order=[];
@@ -1220,6 +1228,8 @@ document.addEventListener('click',function(ev){
   if(t.closest('[data-confirm]')){var f=CONF;CONF=null;closeSheet();if(f)f();return}
   if((el=t.closest('[data-rdel]'))){var rid=el.dataset.rdel,rr=S.recs.find(function(x){return x.id===rid});confirmDel('Apagar o gasto fixo "'+(rr?rr.desc:'')+'"? Os lançamentos já feitos continuam.',function(){del('recurring',rid);logAct('apagou o fixo '+(rr?rr.desc:''))});return}
   if((el=t.closest('[data-gdel]'))){var gid2=el.dataset.gdel,gg=S.goals.find(function(x){return x.id===gid2});confirmDel('Apagar a meta "'+(gg?gg.name:'')+'" e tudo que já foi guardado nela?',function(){del('goals',gid2);logAct('apagou a meta '+(gg?gg.name:''))});return}
+  if((el=t.closest('[data-msg]'))){S.msOpen=S.msOpen===false;render();return}
+  if((el=t.closest('[data-mset]'))){S.month=el.dataset.mset;S.lf='all';S.q='';render();window.scrollTo(0,0);return}
   if((el=t.closest('[data-nodue]'))&&F){F.nodue=!F.nodue;paintForm(el.closest('.overlay'));return}
   if((el=t.closest('[data-df]'))){S.df=el.dataset.df;render();return}
   if((el=t.closest('[data-dsheet]'))){debtSheet(el.dataset.dsheet);return}
