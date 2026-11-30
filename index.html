@@ -557,7 +557,7 @@ function summaryData(me){
     planStats(p).list.forEach(function(x){
       if(x.k==='paid'||p.free)return;
       var key=x.k==='late'?'now':x.d.slice(0,7),label=p.item+' '+x.i+'/'+p.n+(p.cardId&&S.cards.some(function(c){return c.id===p.cardId})?' · '+S.cards.find(function(c){return c.id===p.cardId}).name:'');
-      if(p.payer===me)add('recv',key,x.a,label,o,x.k==='late'?'atrasada':'');else add('pay',key,x.a,label,p.payer,x.k==='late'?'atrasada':'');
+      if(p.payer===me)add('recv',key,x.r,label,o,x.k==='late'?'atrasada':'');else add('pay',key,x.r,label,p.payer,x.k==='late'?'atrasada':'');
     });
   });
   S.expenses.forEach(function(e){
@@ -880,9 +880,9 @@ function planStats(p){
     return {paidN:fp.length,paidAmt:Math.min(sum,p.total),restAmt:rest,late:0,next:0,list:[],pays:fp,done:p.total>0&&rest===0}}
   var paid=p.paid||{},today=todayISO(),st={paidN:0,paidAmt:0,restAmt:0,late:0,next:0,list:[]};
   for(var i=1;i<=p.n;i++){
-    var a=instAmt(p,i),d=instDate(p,i),k=paid[i]?'paid':(d<today?'late':'future');
-    st.list.push({i:i,a:a,d:d,k:k,pd:paid[i]});
-    if(k==='paid'){st.paidN++;st.paidAmt+=a}else{st.restAmt+=a;if(k==='late')st.late++}
+    var a=instAmt(p,i),d=instDate(p,i),pp=Math.min(a,(p.part&&p.part[i])||0),k=paid[i]?'paid':(d<today?'late':'future');
+    st.list.push({i:i,a:a,d:d,k:k,pd:paid[i],pp:pp,r:paid[i]?0:a-pp});
+    if(k==='paid'){st.paidN++;st.paidAmt+=a}else{st.paidAmt+=pp;st.restAmt+=a-pp;if(k==='late')st.late++}
   }
   for(var j=0;j<st.list.length;j++){if(st.list[j].k!=='paid'){st.next=st.list[j].i;break}}
   st.done=st.paidN===p.n;return st;
@@ -913,7 +913,7 @@ function planCard(p){
   var chips=(shownL.length?'<div class="insts">':'')+shownL.map(function(x){
     var cls=x.k==='paid'?'paid':x.k==='late'?'late':(x.i===st.next?'next':'');
     var lab=p.free?'Livre':shortMonth(instMonth(p,x.i))+(instMonth(p,x.i).slice(2,4)!==S.month.slice(2,4)?'/'+instMonth(p,x.i).slice(2,4):'');
-    return '<button class="inst '+cls+'" data-inst="'+esc(p.id)+':'+x.i+'"><b>'+esc(lab)+'</b><small class="am">'+brl(x.a)+'<span class="n">'+x.i+'/'+p.n+'</span></small>'+(x.k==='paid'?'<span class="ck">✓</span>':'')+'</button>'}).join('')+(shownL.length?'</div>':'');
+    return '<button class="inst '+cls+'" data-inst="'+esc(p.id)+':'+x.i+'"><b>'+esc(lab)+'</b><small class="am">'+brl(x.a)+'<span class="n">'+x.i+'/'+p.n+'</span></small>'+(x.pp&&x.k!=='paid'?'<small>falta '+brl(x.r)+'</small>':'')+(x.k==='paid'?'<span class="ck">✓</span>':'')+'</button>'}).join('')+(shownL.length?'</div>':'');
   var summ=(!exp&&st.paidN&&!st.done)?'<div class="chip ok" style="margin-top:10px">✓ '+st.paidN+' parcela'+(st.paidN>1?'s':'')+' paga'+(st.paidN>1?'s':'')+'</div>':'';
   var tg=(p.n>3||st.done)?'<div style="text-align:center;margin-top:10px"><button class="link" data-ptoggle="'+esc(p.id)+'">'+(exp?'Recolher ⌃':(st.done?'Ver as parcelas ⌄':'Ver todas as '+p.n+' parcelas ⌄'))+'</button></div>':'';
   return '<div class="plancard">'+head+faces+stats+summ+chips+tg+'</div>';
@@ -1002,20 +1002,32 @@ function instSheet(pid,i){
   if(x.k==='paid'){
     openSheet(head+'<div class="preview">✅ Paga em '+esc(dateBR(x.pd)||x.pd)+' ('+NAMES[debtor]+' → '+NAMES[p.payer]+')</div><div class="sheetbtns"><button class="btn ghost" data-close>Fechar</button><button class="btn danger" data-unpay="'+esc(pid)+':'+i+'">Desfazer pagamento</button></div>');
   }else{
-    openSheet(head+'<label class="f">Data do pagamento</label><input class="in" type="date" id="idate" value="'+todayISO()+'"><div class="sheetbtns"><button class="btn ghost" data-remind="'+esc(pid)+':'+i+'">Copiar lembrete</button><button class="btn m" data-pay="'+esc(pid)+':'+i+'">Marcar como paga</button></div>');
+    openSheet(head+(x.pp?'<div class="preview">Já pago '+brl(x.pp)+' · falta '+brl(x.r)+' <button type="button" class="link" data-unpart="'+esc(pid)+':'+i+'">desfazer parcial</button></div>':'')+'<label class="f">Quanto foi pago agora?</label><input class="in" id="ival" inputmode="decimal" value="'+(x.r/100).toFixed(2).replace('.',',')+'"><label class="f">Data do pagamento</label><input class="in" type="date" id="idate" value="'+todayISO()+'"><div class="sheetbtns"><button class="btn ghost" data-remind="'+esc(pid)+':'+i+'">Copiar lembrete</button><button class="btn m" data-pay="'+esc(pid)+':'+i+'">Registrar pagamento</button></div>');
   }
 }
 function setPaid(pid,i,date){
   var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
   var o=Object.assign({},p);o.paid=Object.assign({},p.paid||{});
-  if(date)o.paid[i]=date;else delete o.paid[i];
+  if(date)o.paid[i]=date;else{delete o.paid[i];if(o.part){o.part=Object.assign({},o.part);delete o.part[i]}}
   delete o.id;save('plans',pid,o);logAct((date?'marcou como paga a':'desfez o pagamento da')+' parcela '+i+'/'+p.n+' de '+p.item);closeSheet();
   if(date){toast('Parcela '+i+' paga ✅');if(planStats(o).done)cuteMoment('plan')}else toast('Pagamento desfeito');
+}
+function payInst(pid,i,date,amt){
+  var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
+  var x=planStats(p).list[i-1];if(!x)return;
+  if(!amt||amt>=x.r){setPaid(pid,i,date);return}
+  var o=Object.assign({},p);o.part=Object.assign({},p.part||{});o.part[i]=(x.pp||0)+amt;
+  delete o.id;save('plans',pid,o);logAct('registrou pagamento parcial de '+brl(amt)+' na parcela '+i+'/'+p.n+' de '+p.item);closeSheet();toast('Pagamento parcial registrado ✅ (falta '+brl(x.r-amt)+')');
+}
+function unPart(pid,i){
+  var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
+  var o=Object.assign({},p);o.part=Object.assign({},p.part||{});delete o.part[i];
+  delete o.id;save('plans',pid,o);logAct('desfez o pagamento parcial da parcela '+i+'/'+p.n+' de '+p.item);closeSheet();toast('Pagamento parcial desfeito');
 }
 function remindMsg(pid,i){
   var p=S.plans.find(function(x){return x.id===pid});if(!p)return;
   var x=planStats(p).list[i-1],d=other(p.payer);
-  copy('Oi, '+NAMES[d]+'! Passando pra lembrar da parcela '+i+'/'+p.n+' de '+p.item+' ('+brl(x.a)+')'+(p.free?'':', que vence dia '+dateBR(x.d))+' 💕'+pixLine(p.payer));
+  copy('Oi, '+NAMES[d]+'! Passando pra lembrar da parcela '+i+'/'+p.n+' de '+p.item+' ('+brl(x.r)+')'+(p.free?'':', que vence dia '+dateBR(x.d))+' 💕'+pixLine(p.payer));
 }
 
 
@@ -1044,7 +1056,7 @@ function dueReminders(){
     st.list.forEach(function(x){
       if(x.k==='paid'||x.d<today||x.d>limISO)return;
       var c=p.payer,gr=g[c]=g[c]||{cred:c,deb:other(c),amt:0,d:x.d,items:[],card:null};
-      gr.amt+=x.a;if(x.d<gr.d)gr.d=x.d;gr.items.push(p.item+' '+x.i+'/'+p.n);
+      gr.amt+=x.r;if(x.d<gr.d)gr.d=x.d;gr.items.push(p.item+' '+x.i+'/'+p.n);
       var cd=p.cardId?S.cards.find(function(k){return k.id===p.cardId}):null;if(cd)gr.card=cd.name;
     });
   });
@@ -1145,7 +1157,8 @@ document.addEventListener('click',function(ev){
   if((el=t.closest('[data-fpsave]'))){var fv=document.getElementById('fpv'),fd=document.getElementById('fpd');flexPay(el.dataset.fpsave,parseMoney(fv&&fv.value),fd&&fd.value);return}
   if((el=t.closest('[data-fpdel]'))){var fq=el.dataset.fpdel.split(':');flexUnpay(fq[0],fq[1]);return}
   if((el=t.closest('[data-inst]'))){var q=el.dataset.inst.split(':');instSheet(q[0],+q[1]);return}
-  if((el=t.closest('[data-pay]'))){var q2=el.dataset.pay.split(':');var dv=document.getElementById('idate');setPaid(q2[0],+q2[1],(dv&&dv.value)||todayISO());return}
+  if((el=t.closest('[data-pay]'))){var q2=el.dataset.pay.split(':');var dv=document.getElementById('idate'),iv=document.getElementById('ival');payInst(q2[0],+q2[1],(dv&&dv.value)||todayISO(),iv?parseMoney(iv.value):0);return}
+  if((el=t.closest('[data-unpart]'))){var q5=el.dataset.unpart.split(':');unPart(q5[0],+q5[1]);return}
   if((el=t.closest('[data-unpay]'))){var q3=el.dataset.unpay.split(':');setPaid(q3[0],+q3[1],null);return}
   if((el=t.closest('[data-remind]'))){var q4=el.dataset.remind.split(':');remindMsg(q4[0],+q4[1]);return}
   if((el=t.closest('[data-pedit]'))){planSheet(S.plans.find(function(x){return x.id===el.dataset.pedit}));return}
