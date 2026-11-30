@@ -849,7 +849,10 @@ function saveExpense(o,isNew){
     }
   }else{
     var ex0=S.expenses.find(function(x){return x.id===F.id}),shifted=false;
-    if(ex0&&ex0.grp&&ex0.gi&&ex0.date!==date){S.expenses.forEach(function(x){if(x.grp===ex0.grp&&x.id!==ex0.id&&x.gi){var o2=Object.assign({},x);delete o2.id;o2.date=addMonthsISO(date,x.gi-ex0.gi);save('expenses',x.id,o2);shifted=true}})}
+    var sibs0=(ex0&&ex0.grp&&ex0.gi)?S.expenses.filter(function(x){return x.grp===ex0.grp&&x.gi}):[];
+    var seq0=sibs0.map(function(x){return {gi:x.gi,d:x.id===ex0.id?date:x.date}}).sort(function(a,b){return a.gi-b.gi}),bad0=false;
+    for(var q0=1;q0<seq0.length;q0++){if(seq0[q0].d<=seq0[q0-1].d)bad0=true}
+    if(sibs0.length&&(ex0.date!==date||bad0)){S.expenses.forEach(function(x){if(x.grp===ex0.grp&&x.id!==ex0.id&&x.gi){var o2=Object.assign({},x);delete o2.id;o2.date=addMonthsISO(date,x.gi-ex0.gi);save('expenses',x.id,o2);shifted=true}})}
     save('expenses',F.id,Object.assign({},base,{desc:desc,amount:amt,date:date,created:F.created,recId:F.recId,recMonth:F.recMonth,grp:F.grp,gi:F.gi,gn:F.gn}));
   }
   logAct((isNew?'lançou ':'editou ')+desc+' · '+brl(amt)+(n>1?' em '+n+'x':''));closeSheet();toast(shifted?'Salvo! As outras parcelas acompanharam a nova data 💸':'Salvo! 💸');
