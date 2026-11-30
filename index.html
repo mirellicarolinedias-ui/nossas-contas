@@ -518,22 +518,55 @@ function viewList(){
   var search='<div class="searchbox"><span>🔎</span><input id="lq" class="in" type="search" placeholder="Buscar gasto, categoria, valor…" value="'+esc(S.q)+'" autocomplete="off"></div>';
   return monthNav()+search+seg+'<div id="lres">'+listResults()+'</div>';
 }
+function cardGroups(){
+  var g={},order=[];
+  S.expenses.forEach(function(e){
+    if(e.type==='settlement'||e.pay!=='card'||debtOwe(e)<=0)return;
+    var k=e.grp||e.id;if(!g[k]){g[k]={key:k,items:[]};order.push(k)}g[k].items.push(e)});
+  return order.map(function(k){var G=g[k];G.items.sort(function(a,b){return (a.gi||0)-(b.gi||0)||(a.date<b.date?-1:a.date>b.date?1:0)});return G});
+}
+function cardGroupStats(G){
+  var today=todayISO(),st={n:G.items.length,total:0,paid:0,rest:0,late:0,next:null,list:[]};
+  G.items.forEach(function(e,i){
+    var owe=debtOwe(e),pd=Math.min(owe,debtPays(e).reduce(function(t,x){return t+x.amount},0)),r=owe-pd,k=r<=0?'paid':((e.date||'')<today?'late':'future');
+    var x={e:e,i:i+1,owe:owe,pd:pd,r:r,k:k};st.total+=owe;st.paid+=pd;st.rest+=r;if(k==='late')st.late++;st.list.push(x);if(!st.next&&r>0)st.next=x});
+  st.done=st.rest<=0;return st;
+}
+function cardGroupHTML(G){
+  var st=cardGroupStats(G),e0=G.items[0],payer=e0.paidBy,debtor=other(payer),pct=st.total?Math.round(st.paid/st.total*100):0;
+  var base=(e0.desc||'Compra').replace(/\s*\(\d+\/\d+\)\s*$/,''),c=CAT[e0.cat]||CAT.outros;
+  var cardX=e0.cardId?S.cards.find(function(x){return x.id===e0.cardId}):null;
+  var mo=st.done?{d:'happy',c:'love'}:(st.late?{d:debtor==='m'?'think':'sad',c:'shock'}:{d:st.paid?'ok':'neutral',c:'ok'});
+  var sub=NAMES[payer]+' passou no '+(cardX?cardX.name:'cartão')+' · '+st.n+'x de '+brl(st.list[0].owe);
+  var head='<div class="top"><div class="em">'+c.e+'</div><div class="nm"><b>'+esc(base)+'</b><small>'+esc(sub)+'</small></div><div style="font-weight:900;text-align:right">'+brl(st.total)+'</div></div>';
+  var faces='<div class="faces"><div class="who1">'+av(debtor,'ring-'+debtor,mo.d)+'<br>'+NAMES[debtor]+' paga</div><div class="arrow">'+(st.done?'quitado 🎉':pct+'% pago')+'<i></i>'+(st.next?'próxima: '+dateBR(st.next.e.date):'')+'</div><div class="who1">'+av(payer,'ring-'+payer,mo.c)+'<br>'+NAMES[payer]+' recebe</div></div>';
+  var stats='<div class="bar"><i style="width:'+Math.max(2,pct)+'%"></i></div><div class="pstats"><span>pago<b style="color:var(--ok)">'+brl(st.paid)+'</b></span><span class="r">falta<b'+(st.late?' style="color:var(--bad)"':'')+'>'+brl(st.rest)+'</b></span></div>'+(st.late?'<div class="chip" style="background:#ffe6e6;color:#c22;margin-bottom:4px">⚠️ '+st.late+' parcela'+(st.late>1?'s':'')+' vencida'+(st.late>1?'s':'')+'</div>':'');
+  var exp=!!S.openPlans[G.key],shown=exp?st.list:st.list.filter(function(x){return x.k!=='paid'}).slice(0,3);if(st.done&&!exp)shown=[];
+  var chips=(shown.length?'<div class="insts">':'')+shown.map(function(x){
+    var m=(x.e.date||'').slice(0,7),lab=shortMonth(m)+(m.slice(2,4)!==S.month.slice(2,4)?'/'+m.slice(2,4):''),cls=x.k==='paid'?'paid':x.k==='late'?'late':(st.next&&x.i===st.next.i?'next':'');
+    return '<button class="inst '+cls+'" data-dsheet="'+esc(x.e.id)+'"><b>'+esc(lab)+'</b><small class="am">'+brl(x.owe)+'<span class="n">'+x.i+'/'+st.n+'</span></small>'+(x.pd&&x.r>0?'<small>falta '+brl(x.r)+'</small>':'')+(x.k==='paid'?'<span class="ck">✓</span>':'')+'</button>'}).join('')+(shown.length?'</div>':'');
+  var tg=(st.n>3||st.done)?'<div style="text-align:center;margin-top:10px"><button class="link" data-ptoggle="'+esc(G.key)+'">'+(exp?'Recolher ⌃':(st.done?'Ver as parcelas ⌄':'Ver todas as '+st.n+' parcelas ⌄'))+'</button></div>':'';
+  var btn=st.done?'':'<div class="actions" style="margin-top:10px"><button class="btn m sm" style="flex:1" data-dsheet="'+esc(st.next.e.id)+'">💸 Pago</button></div>';
+  return '<div class="plancard">'+head+faces+stats+chips+tg+btn+'</div>';
+}
 function viewDebts(){
   var me=S.view==='me'&&S.me;
   var open=S.plans.filter(function(p){return !planStats(p).done}),done=S.plans.filter(function(p){return planStats(p).done});
   var st=S.expenses.filter(function(e){return e.type==='settlement'}).sort(sortDesc);
   var sec='<div class="sec" style="display:flex;align-items:center;justify-content:space-between"><span>💳 Parcelados</span><button class="btn sm m" data-act="newPlan">＋ Novo</button></div>';
   var body='';
-  if(!S.plans.length)body='<div class="card"><div class="empty"><span class="e">💳</span>Passou algo no cartão pro outro? Cadastre aqui e acompanhem parcela por parcela quem já pagou e quem falta.</div></div>';
+  var cgs=cardGroups().map(function(G){return {G:G,st:cardGroupStats(G)}}),cgOpen=cgs.filter(function(x){return !x.st.done}),cgDone=cgs.filter(function(x){return x.st.done});
+  if(!S.plans.length&&!cgs.length)body='<div class="card"><div class="empty"><span class="e">💳</span>Passou algo no cartão pro outro? Cadastre aqui e acompanhem parcela por parcela quem já pagou e quem falta.</div></div>';
   else if(me){
     var mine=open.filter(function(p){return p.payer!==S.me}),theirs=open.filter(function(p){return p.payer===S.me});
     body=(mine.length?'<div class="sec" style="margin-top:6px">💸 Você paga</div>'+mine.map(planCard).join(''):'')+(theirs.length?'<div class="sec" style="margin-top:6px">💰 Você recebe</div>'+theirs.map(planCard).join(''):'');
-    if(!open.length)body='<div class="card"><div class="empty"><span class="e">🎉</span>Nenhum parcelado em aberto.</div></div>';
+    if(!open.length&&!cgOpen.length)body='<div class="card"><div class="empty"><span class="e">🎉</span>Nenhum parcelado em aberto.</div></div>';
   }else body=open.map(planCard).join('');
-  var dn=done.length?'<div class="sec">🎉 Quitados</div>'+done.map(planCard).join(''):'';
+  body+=cgOpen.map(function(x){return cardGroupHTML(x.G)}).join('');
+  var dn=(done.length||cgDone.length)?'<div class="sec">🎉 Quitados</div>'+done.map(planCard).join('')+cgDone.map(function(x){return cardGroupHTML(x.G)}).join(''):'';
   var hist='<div class="sec">🤝 Histórico de acertos</div><div class="card">'+(st.length?st.map(itemHTML).join(''):'<div class="empty"><span class="e">🕊️</span>Nenhum acerto registrado ainda</div>')+'</div>';
   var pixc='<div class="sec">🔑 Chaves Pix</div><div class="card">'+['p','m'].map(function(w){return '<div class="logi" style="align-items:center">'+av(w,'sm','neutral')+'<div style="flex:1;min-width:0"><b>'+esc(NAMES[w])+'</b><small style="word-break:break-all">'+esc(PIX[w])+'</small></div><button class="btn ghost sm" data-pix="'+w+'">Copiar</button></div>'}).join('')+'</div>';
-  var dl=S.expenses.filter(function(e){return e.type!=='settlement'&&(e.date||'')<=todayISO()&&debtOwe(e)>0&&debtOwe(e)-debtPays(e).reduce(function(t,x){return t+x.amount},0)>0}).sort(sortDesc);
+  var dl=S.expenses.filter(function(e){return e.type!=='settlement'&&e.pay!=='card'&&(e.date||'')<=todayISO()&&debtOwe(e)>0&&debtOwe(e)-debtPays(e).reduce(function(t,x){return t+x.amount},0)>0}).sort(sortDesc);
   var dsec=dl.length?'<div class="sec">💸 Dívidas dos gastos</div><div class="card">'+dl.slice(0,8).map(itemHTML).join('')+(dl.length>8?'<div style="text-align:center;font-weight:700;color:var(--mut);padding:8px">e mais '+(dl.length-8)+' na aba Gastos</div>':'')+'</div>':'';
   return balanceHero()+sec+body+dn+dsec+pixc+hist;
 }
