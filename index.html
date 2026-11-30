@@ -492,8 +492,8 @@ function itemHTML(e){
     return '<div class="item" data-edit="'+esc(e.id)+'"><div class="ico">🤝</div><div class="t"><b>'+(e.ref&&e.desc?esc(e.desc):'Acerto via Pix')+'</b><small>'+dateBR(e.date)+' · '+NAMES[e.paidBy]+' → '+NAMES[other(e.paidBy)]+'</small></div><div class="amt" style="color:var(--ok)">'+brl(e.amount)+'</div></div>';
   }
   var c=CAT[e.cat]||CAT.outros,pm=shareM(e),owe=e.paidBy==='m'?Math.round(e.amount*(100-pm)/100):Math.round(e.amount*pm/100);
-  var dpaid=S.expenses.reduce(function(t,x){return x.type==='settlement'&&x.ref===e.id?t+x.amount:t},0);var chip=owe>0?'<span class="chip '+(e.paidBy==='m'?'p':'m')+'">'+nm(other(e.paidBy))+' deve '+brl(Math.max(0,owe-dpaid))+(dpaid?' de '+brl(owe)+' · pago '+brl(dpaid):'')+'</span>':'<span class="chip ok">só dele(a)</span>';
-  return '<div class="item" data-edit="'+esc(e.id)+'"><div class="ico">'+c.e+'</div><div class="t"><b>'+esc(e.desc||c.n)+'</b><small>'+dateBR(e.date)+' · pago por '+NAMES[e.paidBy]+(e.rid?' · 📎':'')+'</small><br>'+chip+'</div><div style="display:flex;align-items:center;gap:8px">'+av(e.paidBy,'sm ring-'+e.paidBy,'neutral')+'<div class="amt">'+brl(e.amount)+'</div></div></div>';
+  var dpaid=S.expenses.reduce(function(t,x){return x.type==='settlement'&&x.ref===e.id?t+x.amount:t},0);var chip=owe>0&&dpaid>=owe?'<span class="chip ok">✅ pago · '+brl(owe)+'</span>':owe>0?'<span class="chip '+(e.paidBy==='m'?'p':'m')+'">'+nm(other(e.paidBy))+' deve '+brl(Math.max(0,owe-dpaid))+(dpaid?' de '+brl(owe)+' · pago '+brl(dpaid):'')+'</span>':'<span class="chip ok">só dele(a)</span>';
+  return '<div class="item" data-edit="'+esc(e.id)+'"><div class="ico">'+c.e+'</div><div class="t"><b>'+esc(e.desc||c.n)+'</b><small>'+dateBR(e.date)+' · pago por '+NAMES[e.paidBy]+(e.rid?' · 📎':'')+'</small><br>'+chip+(owe>0&&dpaid<owe?' <button type="button" class="btn sm m" data-dsheet="'+esc(e.id)+'" style="padding:4px 10px;margin-left:4px">💸 Pago</button>':'')+'</div><div style="display:flex;align-items:center;gap:8px">'+av(e.paidBy,'sm ring-'+e.paidBy,'neutral')+'<div class="amt">'+brl(e.amount)+'</div></div></div>';
 }
 function norm(t){return String(t==null?'':t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
 function listResults(){
@@ -533,7 +533,9 @@ function viewDebts(){
   var dn=done.length?'<div class="sec">🎉 Quitados</div>'+done.map(planCard).join(''):'';
   var hist='<div class="sec">🤝 Histórico de acertos</div><div class="card">'+(st.length?st.map(itemHTML).join(''):'<div class="empty"><span class="e">🕊️</span>Nenhum acerto registrado ainda</div>')+'</div>';
   var pixc='<div class="sec">🔑 Chaves Pix</div><div class="card">'+['p','m'].map(function(w){return '<div class="logi" style="align-items:center">'+av(w,'sm','neutral')+'<div style="flex:1;min-width:0"><b>'+esc(NAMES[w])+'</b><small style="word-break:break-all">'+esc(PIX[w])+'</small></div><button class="btn ghost sm" data-pix="'+w+'">Copiar</button></div>'}).join('')+'</div>';
-  return balanceHero()+sec+body+dn+pixc+hist;
+  var dl=S.expenses.filter(function(e){return e.type!=='settlement'&&(e.date||'')<=todayISO()&&debtOwe(e)>0&&debtOwe(e)-debtPays(e).reduce(function(t,x){return t+x.amount},0)>0}).sort(sortDesc);
+  var dsec=dl.length?'<div class="sec">💸 Dívidas dos gastos</div><div class="card">'+dl.slice(0,8).map(itemHTML).join('')+(dl.length>8?'<div style="text-align:center;font-weight:700;color:var(--mut);padding:8px">e mais '+(dl.length-8)+' na aba Gastos</div>':'')+'</div>':'';
+  return balanceHero()+sec+body+dn+dsec+pixc+hist;
 }
 function viewSettle(){
   var net=netOf(S.expenses);
@@ -677,6 +679,10 @@ function debtBlock(e){
   var rows=pays.length?'<div class="pays"><label class="f">Pagamentos feitos</label>'+pays.slice().reverse().map(function(x){return '<div class="payrow"><span>'+esc(dateBR(x.date)||x.date)+'</span><b>'+brl(x.amount)+'</b><button type="button" data-dpdel="'+esc(x.id)+'" title="Desfazer">🗑️</button></div>'}).join('')+'</div>':'';
   var form=rest?'<div class="two"><div><label class="f">Quanto '+esc(NAMES[d])+' pagou agora?</label><input class="in" id="dpv" inputmode="decimal" value="'+(rest/100).toFixed(2).replace('.',',')+'"></div><div><label class="f">Data</label><input class="in" type="date" id="dpd" value="'+todayISO()+'"></div></div><button type="button" class="btn m sm" style="margin-top:8px" data-dpay="'+esc(e.id)+'">Registrar pagamento</button>':'<div class="preview">✅ Dívida quitada</div>';
   return '<div class="card" style="margin-top:14px;padding:12px"><h3>💸 Pagamentos desta dívida</h3><div style="font-weight:700;color:var(--mut)">'+esc(NAMES[d])+' deve '+brl(owe)+' · pago <b style="color:var(--ok)">'+brl(paid)+'</b> · falta <b style="color:var(--ink)">'+brl(rest)+'</b></div>'+form+rows+'</div>';
+}
+function debtSheet(id){
+  var e=S.expenses.find(function(x){return x.id===id});if(!e)return;
+  openSheet('<h2>💸 '+esc(e.desc||'Dívida')+'</h2>'+debtBlock(e)+'<div class="sheetbtns"><button class="btn ghost" data-close>Fechar</button></div>');
 }
 function debtPay(id){
   var e=S.expenses.find(function(x){return x.id===id});if(!e)return;
@@ -935,7 +941,7 @@ function planCard(p){
     return '<button class="inst '+cls+'" data-inst="'+esc(p.id)+':'+x.i+'"><b>'+esc(lab)+'</b><small class="am">'+brl(x.a)+'<span class="n">'+x.i+'/'+p.n+'</span></small>'+(x.pp&&x.k!=='paid'?'<small>falta '+brl(x.r)+'</small>':'')+(x.k==='paid'?'<span class="ck">✓</span>':'')+'</button>'}).join('')+(shownL.length?'</div>':'');
   var summ=(!exp&&st.paidN&&!st.done)?'<div class="chip ok" style="margin-top:10px">✓ '+st.paidN+' parcela'+(st.paidN>1?'s':'')+' paga'+(st.paidN>1?'s':'')+'</div>':'';
   var tg=(p.n>3||st.done)?'<div style="text-align:center;margin-top:10px"><button class="link" data-ptoggle="'+esc(p.id)+'">'+(exp?'Recolher ⌃':(st.done?'Ver as parcelas ⌄':'Ver todas as '+p.n+' parcelas ⌄'))+'</button></div>':'';
-  return '<div class="plancard">'+head+faces+stats+summ+chips+tg+'</div>';
+  return '<div class="plancard">'+head+faces+stats+summ+chips+tg+(st.done?'':'<div class="actions" style="margin-top:10px"><button class="btn m sm" style="flex:1" data-ppay="'+esc(p.id)+'">💸 Pago</button></div>')+'</div>';
 }
 function viewPlans(){
   var open=S.plans.filter(function(p){return !planStats(p).done}),done=S.plans.filter(function(p){return planStats(p).done});
@@ -991,7 +997,7 @@ function flexCard(p){
   var faces='<div class="faces"><div class="who1">'+av(debtor,'ring-'+debtor,mo.d)+'<br>'+NAMES[debtor]+' paga</div><div class="arrow">'+(st.done?'quitado 🎉':pct+'% pago')+'<i></i></div><div class="who1">'+av(p.payer,'ring-'+p.payer,mo.c)+'<br>'+NAMES[p.payer]+' recebe</div></div>';
   var stats='<div class="bar"><i style="width:'+Math.max(2,pct)+'%"></i></div><div class="pstats"><span>pago<b style="color:var(--ok)">'+brl(st.paidAmt)+'</b></span><span class="r">falta<b>'+brl(st.restAmt)+'</b></span></div>';
   var last=st.pays.length?'<div class="chip ok" style="margin-top:6px">✓ '+st.pays.length+' pagamento'+(st.pays.length>1?'s':'')+' · último '+esc(dateBR(st.pays[st.pays.length-1].d)||'')+'</div>':'';
-  var btn='<div class="actions" style="margin-top:10px"><button class="btn m sm" style="flex:1" data-fpay="'+esc(p.id)+'">'+(st.done?'Ver pagamentos':'＋ Registrar pagamento')+'</button></div>';
+  var btn='<div class="actions" style="margin-top:10px"><button class="btn m sm" style="flex:1" data-fpay="'+esc(p.id)+'">'+(st.done?'Ver pagamentos':'💸 Pago')+'</button></div>';
   return '<div class="plancard">'+head+faces+stats+last+btn+'</div>';
 }
 function flexSheet(pid){
@@ -1170,6 +1176,7 @@ document.addEventListener('click',function(ev){
   if(t.closest('[data-confirm]')){var f=CONF;CONF=null;closeSheet();if(f)f();return}
   if((el=t.closest('[data-rdel]'))){var rid=el.dataset.rdel,rr=S.recs.find(function(x){return x.id===rid});confirmDel('Apagar o gasto fixo "'+(rr?rr.desc:'')+'"? Os lançamentos já feitos continuam.',function(){del('recurring',rid);logAct('apagou o fixo '+(rr?rr.desc:''))});return}
   if((el=t.closest('[data-gdel]'))){var gid2=el.dataset.gdel,gg=S.goals.find(function(x){return x.id===gid2});confirmDel('Apagar a meta "'+(gg?gg.name:'')+'" e tudo que já foi guardado nela?',function(){del('goals',gid2);logAct('apagou a meta '+(gg?gg.name:''))});return}
+  if((el=t.closest('[data-dsheet]'))){debtSheet(el.dataset.dsheet);return}
   if((el=t.closest('[data-dpay]'))){debtPay(el.dataset.dpay);return}
   if((el=t.closest('[data-dpdel]'))){var dpid=el.dataset.dpdel;confirmDel('Desfazer este pagamento?',function(){del('expenses',dpid);logAct('desfez um pagamento de dívida');closeSheet();toast('Pagamento desfeito')});return}
   if((el=t.closest('[data-edit]'))){var e=S.expenses.find(function(x){return x.id===el.dataset.edit});if(e){if(e.type==='settlement'){openSheet('<h2>Acerto de '+brl(e.amount)+'</h2><div style="font-weight:700;color:var(--mut)">'+NAMES[e.paidBy]+' pagou '+NAMES[other(e.paidBy)]+' em '+dateBR(e.date)+'</div><div class="sheetbtns"><button class="btn danger" data-del="'+esc(e.id)+'">Apagar acerto</button><button class="btn ghost" data-close>Fechar</button></div>')}else expenseSheet(e)}return}
@@ -1177,6 +1184,7 @@ document.addEventListener('click',function(ev){
   if((el=t.closest('[data-fpfill]'))){var fi=document.getElementById('fpv');if(fi)fi.value=el.dataset.fpfill;return}
   if((el=t.closest('[data-fpsave]'))){var fv=document.getElementById('fpv'),fd=document.getElementById('fpd');flexPay(el.dataset.fpsave,parseMoney(fv&&fv.value),fd&&fd.value);return}
   if((el=t.closest('[data-fpdel]'))){var fq=el.dataset.fpdel.split(':');flexUnpay(fq[0],fq[1]);return}
+  if((el=t.closest('[data-ppay]'))){var pp1=S.plans.find(function(x){return x.id===el.dataset.ppay});if(pp1){var stp=planStats(pp1);if(stp.next)instSheet(pp1.id,stp.next)}return}
   if((el=t.closest('[data-inst]'))){var q=el.dataset.inst.split(':');instSheet(q[0],+q[1]);return}
   if((el=t.closest('[data-pay]'))){var q2=el.dataset.pay.split(':');var dv=document.getElementById('idate'),iv=document.getElementById('ival');payInst(q2[0],+q2[1],(dv&&dv.value)||todayISO(),iv?parseMoney(iv.value):0);return}
   if((el=t.closest('[data-unpart]'))){var q5=el.dataset.unpart.split(':');unPart(q5[0],+q5[1]);return}
