@@ -674,7 +674,7 @@ function expenseSheet(e){
   if(e){F.mode=F.pctM===50?'half':F.pctM===100?'m':F.pctM===0?'p':'custom'}
   var o=openSheet('<h2>'+(isNew?'Novo gasto':'Editar gasto')+'</h2>'+
   '<label class="f">O que foi?</label><input class="in" id="fdesc" placeholder="Ex.: Mercado, jantar, Uber…" value="'+esc(e?e.desc:'')+'">'+
-  '<div class="two"><div><label class="f">Valor</label><input class="in" id="famt" inputmode="decimal" placeholder="0,00" value="'+(e?(e.amount/100).toFixed(2).replace('.',','):'')+'"></div><div><label class="f">Data</label><input class="in" type="date" id="fdate" value="'+esc(e?e.date:todayISO())+'"></div></div>'+
+  '<div class="two"><div><label class="f">Valor</label><input class="in" id="famt" inputmode="decimal" placeholder="0,00" value="'+(e?(e.amount/100).toFixed(2).replace('.',','):'')+'"></div><div id="finstbox" style="display:none"><label class="f">Parcelas</label><input class="in" id="finst" inputmode="numeric" value="'+esc(F.inst)+'"></div><div id="fdatebox"><label class="f">Data</label><input class="in" type="date" id="fdate" value="'+esc(e?e.date:todayISO())+'"></div></div>'+
   '<label class="f">Categoria</label><div class="pills" id="fcats"></div>'+
   '<label class="f">Quem pagou?</label><div id="fwho"></div>'+
   '<label class="f">Como dividir?</label><div class="pills" id="fmode"></div><div id="fcustom" style="display:none;margin-top:8px"><input class="in" id="fpct" inputmode="numeric" placeholder="% da '+NAMES.m+'" value="'+F.pctM+'"></div>'+
@@ -733,13 +733,16 @@ function autoDue(o){
 }
 function paintCardBox(o){
   var box=o.querySelector('#fcard');if(!box)return;
+  var ib=o.querySelector('#finstbox'),db=o.querySelector('#fdatebox');var showI=F.pay==='card'&&!F.recId&&!o.querySelector('[data-del]');
+  if(ib){ib.style.display=showI?'':'none';if(showI){var ii=ib.querySelector('#finst');if(ii&&document.activeElement!==ii)ii.value=F.inst}}
+  if(db)db.style.gridColumn=showI?'1 / -1':'';
   if(F.pay!=='card'){box.innerHTML='';return}
   var isNew=!F.recId&&!o.querySelector('[data-del]');
   var cards=S.cards.slice().sort(function(a,b){return (a.name||'').localeCompare(b.name||'')});
   var h='<label class="f">Qual cartão?</label><div class="pills">'+cards.map(function(c){return '<button type="button" class="pill'+(F.cardId===c.id?' on':'')+'" data-xcard="'+esc(c.id)+'">💳 '+esc(c.name)+' · dia '+esc(c.day)+'</button>'}).join('')+'<button type="button" class="pill'+(!F.cardId?' on':'')+'" data-xcard="">Outro</button></div>';
   if(isNew){
     var hasCard=F.cardId&&S.cards.some(function(x){return x.id===F.cardId});
-    h+='<div class="two"><div><label class="f">Parcelas</label><input class="in" id="finst" inputmode="numeric" value="'+esc(F.inst)+'"></div><div><label class="f">Vencimento do cartão</label><input class="in" type="date" id="fdue" value="'+esc(F.due)+'"></div></div>';
+    h+='<label class="f">Vencimento do cartão</label><input class="in" type="date" id="fdue" value="'+esc(F.due)+'">';
     if(!hasCard)h+='<label class="f">Dia do vencimento do cartão</label><input class="in" id="fdueday" inputmode="numeric" placeholder="10">';
     h+='<div style="color:var(--mut);font-weight:700;font-size:12px;margin-top:6px">Data de vencimento da fatura do cartão de crédito. A 1ª parcela cai nela; as outras seguem mês a mês.</div>';
   }
