@@ -742,9 +742,9 @@ function paintCardBox(o){
   var h='<label class="f">Qual cartão?</label><div class="pills">'+cards.map(function(c){return '<button type="button" class="pill'+(F.cardId===c.id?' on':'')+'" data-xcard="'+esc(c.id)+'">💳 '+esc(c.name)+' · dia '+esc(c.day)+'</button>'}).join('')+'<button type="button" class="pill'+(!F.cardId?' on':'')+'" data-xcard="">Outro</button></div>';
   if(isNew){
     var hasCard=F.cardId&&S.cards.some(function(x){return x.id===F.cardId});
-    h+='<label class="f">Vencimento do cartão</label><input class="in" type="date" id="fdue" value="'+esc(F.due)+'">';
+    h+='<label class="f">Vencimento do cartão (opcional)</label><input class="in" type="date" id="fdue" value="'+esc(F.due)+'">';
     if(!hasCard)h+='<label class="f">Dia do vencimento do cartão</label><input class="in" id="fdueday" inputmode="numeric" placeholder="10">';
-    h+='<div style="color:var(--mut);font-weight:700;font-size:12px;margin-top:6px">Data de vencimento da fatura do cartão de crédito. A 1ª parcela cai nela; as outras seguem mês a mês.</div>';
+    h+='<div style="color:var(--mut);font-weight:700;font-size:12px;margin-top:6px">Data de vencimento da fatura do cartão de crédito. A 1ª parcela cai nela; as outras seguem mês a mês. Se ainda não sabe quando vai pagar, deixe em branco: uso a data da compra.</div>';
   }
   box.innerHTML=h;
 }
@@ -770,11 +770,11 @@ function saveExpense(o,isNew){
   var n=isNew&&F.pay==='card'?Math.max(1,Math.min(36,parseInt((o.querySelector('#finst')||{}).value,10)||1)):1;
   if(isCard){
     var due=(o.querySelector('#fdue')||{}).value;
-    if(!due){toast('Coloque a data de vencimento da fatura 💳');return}
+    if(!due)base.nodue=true;
     base.buy=date;
     var each2=Math.floor(amt/n),rest2=amt-each2*n,gid2=n>1?uid8():null;
     for(var j=0;j<n;j++){
-      save('expenses',uid8()+j,Object.assign({},base,{desc:n>1?desc+' ('+(j+1)+'/'+n+')':desc,amount:each2+(j===0?rest2:0),date:addMonthsISO(due,j),created:Date.now()+j},n>1?{grp:gid2,gi:j+1,gn:n}:{}));
+      save('expenses',uid8()+j,Object.assign({},base,{desc:n>1?desc+' ('+(j+1)+'/'+n+')':desc,amount:each2+(j===0?rest2:0),date:addMonthsISO(due||date,j),created:Date.now()+j},n>1?{grp:gid2,gi:j+1,gn:n}:{}));
     }
   }else if(n>1){
     var each=Math.floor(amt/n),rest=amt-each*n,gid=uid8();
