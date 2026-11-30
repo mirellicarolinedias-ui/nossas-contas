@@ -489,10 +489,10 @@ function splitCard(by,tot){
 }
 function itemHTML(e){
   if(e.type==='settlement'){
-    return '<div class="item" data-edit="'+esc(e.id)+'"><div class="ico">🤝</div><div class="t"><b>Acerto via Pix</b><small>'+dateBR(e.date)+' · '+NAMES[e.paidBy]+' → '+NAMES[other(e.paidBy)]+'</small></div><div class="amt" style="color:var(--ok)">'+brl(e.amount)+'</div></div>';
+    return '<div class="item" data-edit="'+esc(e.id)+'"><div class="ico">🤝</div><div class="t"><b>'+(e.ref&&e.desc?esc(e.desc):'Acerto via Pix')+'</b><small>'+dateBR(e.date)+' · '+NAMES[e.paidBy]+' → '+NAMES[other(e.paidBy)]+'</small></div><div class="amt" style="color:var(--ok)">'+brl(e.amount)+'</div></div>';
   }
   var c=CAT[e.cat]||CAT.outros,pm=shareM(e),owe=e.paidBy==='m'?Math.round(e.amount*(100-pm)/100):Math.round(e.amount*pm/100);
-  var chip=owe>0?'<span class="chip '+(e.paidBy==='m'?'p':'m')+'">'+nm(other(e.paidBy))+' deve '+brl(owe)+'</span>':'<span class="chip ok">só dele(a)</span>';
+  var dpaid=S.expenses.reduce(function(t,x){return x.type==='settlement'&&x.ref===e.id?t+x.amount:t},0);var chip=owe>0?'<span class="chip '+(e.paidBy==='m'?'p':'m')+'">'+nm(other(e.paidBy))+' deve '+brl(Math.max(0,owe-dpaid))+(dpaid?' de '+brl(owe)+' · pago '+brl(dpaid):'')+'</span>':'<span class="chip ok">só dele(a)</span>';
   return '<div class="item" data-edit="'+esc(e.id)+'"><div class="ico">'+c.e+'</div><div class="t"><b>'+esc(e.desc||c.n)+'</b><small>'+dateBR(e.date)+' · pago por '+NAMES[e.paidBy]+(e.rid?' · 📎':'')+'</small><br>'+chip+'</div><div style="display:flex;align-items:center;gap:8px">'+av(e.paidBy,'sm ring-'+e.paidBy,'neutral')+'<div class="amt">'+brl(e.amount)+'</div></div></div>';
 }
 function norm(t){return String(t==null?'':t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
@@ -668,6 +668,25 @@ function askWho(){
 }
 function whoButtons(sel){return '<div class="who">'+['m','p'].map(function(w){return '<button type="button" class="'+w+(sel===w?' on':'')+'" data-w="'+w+'">'+av(w,'sm')+NAMES[w]+'</button>'}).join('')+'</div>'}
 var F={};
+function debtOwe(e){var pm=shareM(e);return e.paidBy==='m'?Math.round(e.amount*(100-pm)/100):Math.round(e.amount*pm/100)}
+function debtPays(e){return S.expenses.filter(function(x){return x.type==='settlement'&&x.ref===e.id}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0})}
+function debtBlock(e){
+  if(!e||e.type==='settlement')return '';
+  var owe=debtOwe(e);if(owe<=0)return '';
+  var pays=debtPays(e),paid=pays.reduce(function(t,x){return t+x.amount},0),rest=Math.max(0,owe-paid),d=other(e.paidBy);
+  var rows=pays.length?'<div class="pays"><label class="f">Pagamentos feitos</label>'+pays.slice().reverse().map(function(x){return '<div class="payrow"><span>'+esc(dateBR(x.date)||x.date)+'</span><b>'+brl(x.amount)+'</b><button type="button" data-dpdel="'+esc(x.id)+'" title="Desfazer">🗑️</button></div>'}).join('')+'</div>':'';
+  var form=rest?'<div class="two"><div><label class="f">Quanto '+esc(NAMES[d])+' pagou agora?</label><input class="in" id="dpv" inputmode="decimal" value="'+(rest/100).toFixed(2).replace('.',',')+'"></div><div><label class="f">Data</label><input class="in" type="date" id="dpd" value="'+todayISO()+'"></div></div><button type="button" class="btn m sm" style="margin-top:8px" data-dpay="'+esc(e.id)+'">Registrar pagamento</button>':'<div class="preview">✅ Dívida quitada</div>';
+  return '<div class="card" style="margin-top:14px;padding:12px"><h3>💸 Pagamentos desta dívida</h3><div style="font-weight:700;color:var(--mut)">'+esc(NAMES[d])+' deve '+brl(owe)+' · pago <b style="color:var(--ok)">'+brl(paid)+'</b> · falta <b style="color:var(--ink)">'+brl(rest)+'</b></div>'+form+rows+'</div>';
+}
+function debtPay(id){
+  var e=S.expenses.find(function(x){return x.id===id});if(!e)return;
+  var owe=debtOwe(e),paid=debtPays(e).reduce(function(t,x){return t+x.amount},0),rest=Math.max(0,owe-paid),d=other(e.paidBy);
+  var a=parseMoney((document.getElementById('dpv')||{}).value),dt=(document.getElementById('dpd')||{}).value||todayISO();
+  if(!a){toast('Coloca o valor pago');return}if(a>rest)a=rest;if(a<=0)return;
+  save('expenses',uid8(),{type:'settlement',paidBy:d,amount:a,date:dt,desc:'Pagamento: '+(e.desc||'dívida'),cat:'outros',ref:e.id,by:S.uid,created:Date.now()});
+  logAct('registrou pagamento de '+brl(a)+' da dívida '+(e.desc||'')+' ('+NAMES[d]+' → '+NAMES[other(d)]+')');closeSheet();
+  if(a>=rest){toast('Dívida quitada 🎉');cuteMoment('plan')}else toast('Pagamento registrado ✅ (falta '+brl(rest-a)+')');
+}
 function expenseSheet(e){
   var isNew=!e;
   F={id:e?e.id:uid8(),cat:e?e.cat:'mercado',paidBy:e?e.paidBy:(S.me||'m'),mode:'half',pctM:e?shareM(e):50,created:e?e.created:Date.now(),by:e?e.by:S.uid,recId:e&&e.recId,recMonth:e&&e.recMonth,grp:e&&e.grp,gi:e&&e.gi,gn:e&&e.gn,rid:(e&&e.rid)||null,photo:null,photoRm:false,pay:(e&&e.pay)||'pix',cardId:(e&&e.cardId)||null,due:'',dueTouched:false,inst:'1'};
@@ -680,7 +699,7 @@ function expenseSheet(e){
   '<label class="f">Como dividir?</label><div class="pills" id="fmode"></div><div id="fcustom" style="display:none;margin-top:8px"><input class="in" id="fpct" inputmode="numeric" placeholder="% da '+NAMES.m+'" value="'+F.pctM+'"></div>'+
   '<label class="f">Comprovante</label><div class="rcpt" id="fphoto"></div><input type="file" accept="image/*" id="ffile" style="display:none">'+
   '<label class="f">Como pagou?</label><div class="pills" id="fpay"></div><div id="fcard"></div>'+
-  '<div class="preview" id="fprev"></div>'+
+  (isNew?'':debtBlock(e))+'<div class="preview" id="fprev"></div>'+
   '<div class="sheetbtns">'+(isNew?'':'<button class="btn danger" data-del="'+esc(F.id)+'">Apagar</button>')+'<button class="btn ghost" data-close>Cancelar</button><button class="btn m" id="fsave">Salvar</button></div>');
   paintForm(o);
   o.addEventListener('input',function(ev){var id=ev.target&&ev.target.id;
@@ -1151,6 +1170,8 @@ document.addEventListener('click',function(ev){
   if(t.closest('[data-confirm]')){var f=CONF;CONF=null;closeSheet();if(f)f();return}
   if((el=t.closest('[data-rdel]'))){var rid=el.dataset.rdel,rr=S.recs.find(function(x){return x.id===rid});confirmDel('Apagar o gasto fixo "'+(rr?rr.desc:'')+'"? Os lançamentos já feitos continuam.',function(){del('recurring',rid);logAct('apagou o fixo '+(rr?rr.desc:''))});return}
   if((el=t.closest('[data-gdel]'))){var gid2=el.dataset.gdel,gg=S.goals.find(function(x){return x.id===gid2});confirmDel('Apagar a meta "'+(gg?gg.name:'')+'" e tudo que já foi guardado nela?',function(){del('goals',gid2);logAct('apagou a meta '+(gg?gg.name:''))});return}
+  if((el=t.closest('[data-dpay]'))){debtPay(el.dataset.dpay);return}
+  if((el=t.closest('[data-dpdel]'))){var dpid=el.dataset.dpdel;confirmDel('Desfazer este pagamento?',function(){del('expenses',dpid);logAct('desfez um pagamento de dívida');closeSheet();toast('Pagamento desfeito')});return}
   if((el=t.closest('[data-edit]'))){var e=S.expenses.find(function(x){return x.id===el.dataset.edit});if(e){if(e.type==='settlement'){openSheet('<h2>Acerto de '+brl(e.amount)+'</h2><div style="font-weight:700;color:var(--mut)">'+NAMES[e.paidBy]+' pagou '+NAMES[other(e.paidBy)]+' em '+dateBR(e.date)+'</div><div class="sheetbtns"><button class="btn danger" data-del="'+esc(e.id)+'">Apagar acerto</button><button class="btn ghost" data-close>Fechar</button></div>')}else expenseSheet(e)}return}
   if((el=t.closest('[data-fpay]'))){flexSheet(el.dataset.fpay);return}
   if((el=t.closest('[data-fpfill]'))){var fi=document.getElementById('fpv');if(fi)fi.value=el.dataset.fpfill;return}
